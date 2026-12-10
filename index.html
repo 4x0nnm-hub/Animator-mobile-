@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<title>Countryball · Landscape Studio</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+    background: #0f1a1f;
+    font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+    color: #d9ecf2; touch-action: manipulation; overscroll-behavior: none;
+  }
+  body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* ====== ГЛАВНЫЙ LAYOUT: канвас слева, панель справа ====== */
+  .app {
+    display: flex;
+    height: 100%;
+    width: 100%;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  /* Левая часть — канвас + таймлайн */
+  .left {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    min-height: 0;
+  }
+  .canvas-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+  canvas#cv {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    border-radius: 14px;
+    box-shadow: 0 0 0 2px #0e1a1e, 0 6px 16px rgba(0,0,0,0.6);
+    background: #ffffff;
+    touch-action: none;
+    aspect-ratio: 760 / 420;
+  }
+
+  /* Транспорт под канвасом */
+  .transport {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 8px;
+    background: #1b2b33; border-radius: 30px;
+    box-shadow: inset 0 2px 6px #0a1216;
+    flex: 0 0 auto;
+  }
+  .transport button {
+    background: #2a414b; border: 1px solid #446471;
+    border-radius: 50%; width: 30px; height: 30px;
+    color: #d9ecf2; font-size: 12px; cursor: pointer;
+    box-shadow: 0 2px 0 #0e1a1e; transition: all 0.08s;
+    display: flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; padding: 0;
+  }
+  .transport button:active { transform: translateY(1px); box-shadow: 0 1px 0 #0e1a1e; }
+  .transport button.play { background: #1f5a3a; border-color: #4bbf7a; }
+  .time-display {
+    color: #ffd966; font-weight: 700; font-size: 0.72rem;
+    flex: 1; text-align: center; font-variant-numeric: tabular-nums;
+  }
+  .time-input {
+    background: #0f1a1f; border: 1px solid #446471;
+    border-radius: 6px; color: #ffd966; font-weight: 700;
+    padding: 2px 4px; font-size: 0.68rem; width: 44px;
+    text-align: center; outline: none;
+  }
+
+  /* Таймлайн */
+  .keyline {
+    position: relative;
+    height: 40px;
+    background: #1b2b33; border-radius: 10px;
+    box-shadow: inset 0 2px 6px #0a1216;
+    overflow: hidden; touch-action: none;
+    flex: 0 0 auto;
+  }
+  .keyline .ruler {
+    position: absolute; top: 0; left: 0; right: 0; height: 12px;
+    background: #17262c; border-bottom: 1px solid #2a414b;
+  }
+  .keyline .tick { position: absolute; top: 0; height: 6px; width: 1px; background: #446471; }
+  .keyline .tick-label {
+    position: absolute; top: 1px; font-size: 7px; color: #7a9aa8;
+    transform: translateX(-50%);
+  }
+  .keyline .track {
+    position: absolute; top: 15px; left: 0; right: 0; bottom: 5px;
+    background: #0f1a1f; border-radius: 6px; margin: 0 6px;
+  }
+  .key-dot {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    width: 11px; height: 11px; border-radius: 50%;
+    background: #ffd966; border: 2px solid #0e1a1e;
+    box-shadow: 0 0 0 1.5px rgba(255,217,102,0.3);
+    cursor: pointer;
+  }
+  .key-dot.selected {
+    background: #6eb5d0; border-color: #fff;
+    box-shadow: 0 0 0 2px rgba(110,181,208,0.6);
+  }
+  .playhead {
+    position: absolute; top: 12px; bottom: 0; width: 2px;
+    background: #ff5555; border-radius: 1px;
+    pointer-events: none; z-index: 5;
+    box-shadow: 0 0 4px rgba(255,85,85,0.7);
+  }
+
+  /* ====== ПРАВАЯ ПАНЕЛЬ ====== */
+  .right {
+    flex: 0 0 auto;
+    width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #446471 transparent;
+  }
+  .right::-webkit-scrollbar { width: 4px; }
+  .right::-webkit-scrollbar-thumb { background: #446471; border-radius: 2px; }
+
+  /* Панель шаров */
+  .ball-panel {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px;
+    background: #1b2b33; border-radius: 10px;
+    box-shadow: inset 0 2px 6px #0a1216;
+    overflow-x: auto; scrollbar-width: none;
+    flex: 0 0 auto;
+  }
+  .ball-panel::-webkit-scrollbar { display: none; }
+  .ball-chip {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid #446471; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 8px; font-weight: 700; color: #fff;
+    text-shadow: 0 1px 2px #000;
+    transition: transform 0.1s; position: relative; overflow: hidden;
+  }
+  .ball-chip:active { transform: scale(0.92); }
+  .ball-chip.selected { border-color: #ffd966; box-shadow: 0 0 0 2px rgba(255,217,102,0.35); }
+  .ball-chip.add-chip { background: #1f5a3a; border-color: #4bbf7a; font-size: 14px; }
+  .ball-chip.del-chip { background: #5a2a2a; border-color: #b05050; font-size: 12px; }
+  .chip-eyes {
+    position: absolute; top: 22%; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 15%; pointer-events: none;
+  }
+  .chip-eyes span {
+    display: block; width: 5px; height: 6px;
+    background: #fff; border-radius: 50%;
+    border: 0.5px solid #111; position: relative;
+  }
+  .chip-eyes span::after {
+    content: ''; position: absolute; top: 1px; left: 1px;
+    width: 2px; height: 2.5px; background: #111; border-radius: 50%;
+  }
+
+  /* Секции панели */
+  .section {
+    background: #1b2b33; border-radius: 10px;
+    padding: 4px 6px;
+    box-shadow: inset 0 2px 6px #0a1216;
+    flex: 0 0 auto;
+  }
+  .section-title {
+    font-size: 0.62rem; color: #9bb7c4; margin: 0 0 3px 2px;
+    text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700;
+  }
+
+  /* Рот */
+  .mouth-panel {
+    display: flex; gap: 3px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .mouth-panel::-webkit-scrollbar { display: none; }
+  .mouth-btn {
+    flex: 0 0 auto; background: #0f1a1f; border: 1px solid #446471;
+    border-radius: 20px; padding: 3px 7px;
+    font-size: 0.6rem; color: #b4d0db;
+    cursor: pointer; font-weight: 600; white-space: nowrap;
+  }
+  .mouth-btn.active { background: #ffd966; color: #0f1a1f; border-color: #ffd966; }
+
+  /* Палитра */
+  .palette-tabs {
+    display: flex; gap: 3px; margin-bottom: 3px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .palette-tabs::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex: 0 0 auto; background: #0f1a1f; border: 1px solid #446471;
+    border-radius: 20px; padding: 2px 7px;
+    font-size: 0.58rem; color: #b4d0db;
+    cursor: pointer; font-weight: 600; white-space: nowrap;
+  }
+  .tab-btn.active { background: #6eb5d0; color: #0f1a1f; border-color: #6eb5d0; }
+  .palette {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+  }
+  .swatch {
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    border: 1.5px solid #446471; cursor: pointer;
+    position: relative;
+    box-shadow: 0 1.5px 0 #0e1a1e;
+  }
+  .swatch.active {
+    border-color: #ffd966;
+    box-shadow: 0 0 0 2px rgba(255,217,102,0.35), 0 1.5px 0 #0e1a1e;
+  }
+  .swatch.custom {
+    background: conic-gradient(#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; color: #fff; text-shadow: 0 1px 2px #000;
+  }
+  .swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  /* Кисть */
+  .brush-bar {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .brush-bar label { font-size: 0.6rem; color: #b4d0db; font-weight: 600; flex: 0 0 auto; }
+  .brush-bar input[type="range"] {
+    flex: 1; accent-color: #d93aa9; height: 20px; min-width: 0;
+  }
+  .brush-size-val {
+    color: #ff80d5; font-weight: 700; font-size: 0.62rem;
+    min-width: 32px; text-align: right;
+  }
+
+  /* Флаги */
+  .flags-wrap {
+    display: flex; gap: 4px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .flags-wrap::-webkit-scrollbar { display: none; }
+  .flag-btn {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid #aac7d4; cursor: pointer;
+    box-shadow: 0 2px 0 #0e1a1e;
+    padding: 0; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  .flag-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #0e1a1e; }
+  .flag-btn.active { border-color: #ffd966; box-shadow: 0 0 0 2px rgba(255,217,102,0.3), 0 2px 0 #0e1a1e; }
+  .flag-btn[data-flag="france"]  { background: linear-gradient(90deg,#002395 0% 33%,#fff 33% 66%,#ed2939 66% 100%); }
+  .flag-btn[data-flag="germany"] { background: linear-gradient(0deg,#000 0% 33%,#dd0000 33% 66%,#ffce00 66% 100%); }
+  .flag-btn[data-flag="italy"]   { background: linear-gradient(90deg,#009246 0% 33%,#fff 33% 66%,#ce2b37 66% 100%); }
+  .flag-btn[data-flag="russia"]  { background: linear-gradient(0deg,#d52b1e 0% 33%,#0039a6 33% 66%,#fff 66% 100%); }
+  .flag-btn[data-flag="ukraine"] { background: linear-gradient(0deg,#ffd700 0% 50%,#0057b7 50% 100%); }
+  .flag-btn[data-flag="poland"]  { background: linear-gradient(0deg,#dc143c 0% 50%,#fff 50% 100%); }
+  .flag-btn[data-flag="eyes"]    { background: radial-gradient(circle at 50% 45%, #f5f5f5 0%, #d0d0d0 100%); }
+  .flag-btn .chip-eyes {
+    position: absolute; top: 24%; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 15%; pointer-events: none;
+  }
+  .flag-btn .chip-eyes span {
+    display: block; width: 4px; height: 5px;
+    background: #fff; border-radius: 50%;
+    border: 0.5px solid #111; position: relative;
+  }
+  .flag-btn .chip-eyes span::after {
+    content: ''; position: absolute; top: 0.5px; left: 0.5px;
+    width: 2px; height: 2.5px; background: #111; border-radius: 50%;
+  }
+
+  /* Кнопки действий — сетка 3 колонки */
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+  .ctrl-btn {
+    background: #2a414b; border: 1px solid #446471;
+    border-radius: 8px; padding: 5px 2px;
+    font-weight: 700; font-size: 0.55rem; color: #d9ecf2;
+    box-shadow: 0 2px 0 #0e1a1e; cursor: pointer;
+    transition: all 0.08s; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 1px; line-height: 1.05; min-height: 34px;
+    text-align: center;
+  }
+  .ctrl-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #0e1a1e; }
+  .ctrl-btn.key { background: #3a4a1f; border-color: #8abf4b; }
+  .ctrl-btn.del-key { background: #5a2a2a; border-color: #b05050; }
+  .ctrl-btn.rec { background: #7a2a2a; border-color: #c25555; }
+  .ctrl-btn.rec.on { background: #d93030; border-color: #ff8080; animation: pulse 1s infinite; }
+  .ctrl-btn.clean { background: #4a3a1f; border-color: #bf9b4b; }
+  .ctrl-btn.play { background: #1f5a3a; border-color: #4bbf7a; }
+  .ctrl-btn.paint { background: #1f3a5a; border-color: #4b8abf; }
+  .ctrl-btn.paint.on { background: #3a7ad9; border-color: #80b8ff; }
+  .ctrl-btn.brush { background: #5a1f4a; border-color: #bf4b9b; }
+  .ctrl-btn.brush.on { background: #d93aa9; border-color: #ff80d5; }
+  .ctrl-btn.erase { background: #4a4a2a; border-color: #bfbf4b; }
+  .ctrl-btn.erase.on { background: #d9d93a; color: #0f1a1f; border-color: #ffff80; }
+  .ctrl-btn.clear { background: #4a2a2a; border-color: #bf4b4b; }
+  .ctrl-btn.bg { background: #4a1f5a; border-color: #9b4bbf; }
+  .ctrl-btn.bg.on { background: #8a3ac9; border-color: #c080ff; }
+  .ctrl-btn.export { background: #1f5a3a; border-color: #4bbf7a; }
+  .ctrl-btn.export.on { background: #2bd97a; color: #0f1a1f; border-color: #80ffb8; }
+  .ctrl-btn:disabled { opacity: 0.35; }
+  .ctrl-btn .ico { font-size: 0.85rem; line-height: 1; }
+
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 2px 0 #0e1a1e, 0 0 0 0 rgba(255,80,80,0.7); }
+    50%     { box-shadow: 0 2px 0 #0e1a1e, 0 0 0 6px rgba(255,80,80,0); }
+  }
+
+  /* Статус — маленькая строка */
+  .status {
+    font-size: 0.58rem; color: #9bb7c4;
+    padding: 3px 8px; border-radius: 10px;
+    background: #0f1a1f; text-align: center;
+    flex: 0 0 auto;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* Заставка */
+  .intro-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: radial-gradient(circle at 50% 50%, #1e2a3a 0%, #0a1018 100%);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .intro-overlay.hidden { display: none; }
+  .intro-overlay canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .intro-skip {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3);
+    color: #fff; padding: 6px 16px; border-radius: 20px;
+    font-size: 0.75rem; cursor: pointer; z-index: 10;
+    backdrop-filter: blur(8px);
+  }
+
+  /* Прогресс экспорта */
+  .export-progress {
+    position: fixed; inset: 0; z-index: 10000;
+    background: rgba(10,16,24,0.92);
+    display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 16px;
+  }
+  .export-progress.active { display: flex; }
+  .export-progress .label { color: #fff; font-size: 0.9rem; font-weight: 600; }
+  .export-progress .bar {
+    width: 70%; max-width: 300px; height: 10px;
+    background: #1b2b33; border-radius: 5px; overflow: hidden;
+  }
+  .export-progress .bar-fill {
+    height: 100%; background: linear-gradient(90deg, #2bd97a, #6eb5d0);
+    width: 0%; transition: width 0.1s linear;
+  }
+  .export-progress .pct { color: #6eb5d0; font-weight: 700; font-size: 1rem; }
+
+  /* Портретная ориентация телефона — предупреждение */
+  @media (orientation: portrait) and (max-width: 900px) {
+    .app::before {
+      content: '📱 Поверни телефон горизонтально для удобной работы';
+      position: fixed; inset: 0;
+      background: #0f1a1f; color: #ffd966;
+      display: flex; align-items: center; justify-content: center;
+      text-align: center; padding: 40px;
+      font-size: 1.1rem; font-weight: 700;
+      z-index: 100;
+    }
+  }
+
+  /* На очень узких экранах — панель чуть шире */
+  @media (max-width: 700px) {
+    .right { width: 170px; }
+    .ctrl-btn { font-size: 0.5rem; min-height: 30px; padding: 4px 1px; }
+  }
+  @media (min-width: 1100px) {
+    .right { width: 240px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ЛЕВАЯ ЧАСТЬ: канвас + транспорт + таймлайн -->
+  <div class="left">
+    <div class="canvas-wrap">
+      <canvas id="cv" width="760" height="420"></canvas>
+    </div>
+
+    <div class="transport">
+      <button id="playBtn" class="play" title="Воспроизвести">▶</button>
+      <button id="pauseBtn" title="Пауза">⏸</button>
+      <button id="stopBtn" title="Стоп (в начало)">⏹</button>
+      <span class="time-display" id="timeDisplay">0.00 / 5.00</span>
+      <input type="number" id="durationInput" class="time-input" min="1" max="60" step="0.5" value="5" title="Длительность, сек">
+    </div>
+
+    <div class="keyline" id="keyline">
+      <div class="ruler" id="ruler"></div>
+      <div class="track" id="track"></div>
+      <div class="playhead" id="playhead" style="left:0"></div>
+    </div>
+  </div>
+
+  <!-- ПРАВАЯ ЧАСТЬ: панель инструментов -->
+  <div class="right">
+    <div class="ball-panel" id="ballPanel"></div>
+
+    <div class="section">
+      <div class="section-title">Эмоция</div>
+      <div class="mouth-panel" id="mouthPanel">
+        <button class="mouth-btn" data-mouth="closed">😐</button>
+        <button class="mouth-btn active" data-mouth="smile">🙂</button>
+        <button class="mouth-btn" data-mouth="sad">🙁</button>
+        <button class="mouth-btn" data-mouth="open">😮</button>
+        <button class="mouth-btn" data-mouth="open-smile">😄</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Цвета</div>
+      <div class="palette-tabs" id="paletteTabs">
+        <button class="tab-btn active" data-tab="basic">Баз</button>
+        <button class="tab-btn" data-tab="pastel">Паст</button>
+        <button class="tab-btn" data-tab="neon">Неон</button>
+        <button class="tab-btn" data-tab="metal">Мет</button>
+        <button class="tab-btn" data-tab="earth">Прир</button>
+      </div>
+      <div class="palette" id="palette"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Кисть</div>
+      <div class="brush-bar">
+        <label>🖌️</label>
+        <input type="range" id="brushSize" min="2" max="20" step="1" value="6">
+        <span class="brush-size-val" id="brushSizeVal">6px</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Флаги</div>
+      <div class="flags-wrap" id="flagBar">
+        <button class="flag-btn" data-flag="france"  title="Франция"></button>
+        <button class="flag-btn" data-flag="germany" title="Германия"></button>
+        <button class="flag-btn" data-flag="italy"   title="Италия"></button>
+        <button class="flag-btn" data-flag="russia"  title="Россия"></button>
+        <button class="flag-btn" data-flag="ukraine" title="Украина"></button>
+        <button class="flag-btn" data-flag="poland"  title="Польша"></button>
+        <button class="flag-btn active" data-flag="eyes" title="Базовый">👀</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Инструменты</div>
+      <div class="actions">
+        <button class="ctrl-btn key" id="keyBtn"><span class="ico">➕</span>Ключ</button>
+        <button class="ctrl-btn del-key" id="delKeyBtn"><span class="ico">✖</span>Уд.ключ</button>
+        <button class="ctrl-btn brush" id="brushBtn"><span class="ico">🖌️</span>Кисть</button>
+        <button class="ctrl-btn erase" id="eraseBtn"><span class="ico">🧽</span>Ластик</button>
+        <button class="ctrl-btn clear" id="clearStrokesBtn"><span class="ico">🧹</span>Стереть</button>
+        <button class="ctrl-btn paint" id="paintBtn"><span class="ico">🪣</span>Залить</button>
+        <button class="ctrl-btn bg" id="bgBtn"><span class="ico">🖼️</span>Фон</button>
+        <button class="ctrl-btn rec" id="recBtn"><span class="ico">🎙️</span>Запись</button>
+        <button class="ctrl-btn clean" id="cleanBtn" disabled><span class="ico">✨</span>Чистка</button>
+        <button class="ctrl-btn play" id="playVoiceBtn" disabled><span class="ico">🔊</span>Озвучка</button>
+        <button class="ctrl-btn del-key" id="delVoiceBtn" disabled><span class="ico">🗑️</span>Удал.</button>
+        <button class="ctrl-btn export" id="exportBtn"><span class="ico">📥</span>Экспорт</button>
+      </div>
+    </div>
+
+    <div class="status" id="status">Готов · рисуй · анимируй</div>
+  </div>
+</div>
+
+<!-- Заставка при запуске -->
+<div class="intro-overlay" id="introOverlay">
+  <canvas id="introCanvas"></canvas>
+  <button class="intro-skip" id="introSkip">Пропустить →</button>
+</div>
+
+<!-- Прогресс экспорта -->
+<div class="export-progress" id="exportProgress">
+  <div class="label">Записываю видео...</div>
+  <div class="bar"><div class="bar-fill" id="exportBarFill"></div></div>
+  <div class="pct" id="exportPct">0%</div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('cv');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const RADIUS = 34;
+  const FLOOR_Y = H - RADIUS - 8;
+  const WALL_L = RADIUS + 6;
+  const WALL_R = W - RADIUS - 6;
+
+  let DURATION = 5;
+  let currentTime = 0;
+  let isPlaying = false;
+  let lastTs = performance.now();
+
+  const styles = {
+    france:  { type:'vertical',   colors:['#002395','#ffffff','#ed2939'] },
+    germany: { type:'horizontal', colors:['#000000','#dd0000','#ffce00'] },
+    italy:   { type:'vertical',   colors:['#009246','#ffffff','#ce2b37'] },
+    russia:  { type:'horizontal', colors:['#ffffff','#0039a6','#d52b1e'] },
+    ukraine: { type:'horizontal', colors:['#0057b7','#ffd700'] },
+    poland:  { type:'horizontal', colors:['#ffffff','#dc143c'] },
+    eyes:    { type:'eyes' }
+  };
+
+  let balls = [];
+  let selectedBallIdx = -1;
+  let dragged = null, dragOX = 0, dragOY = 0;
+  let selectedKey = { ballIdx: -1, keyIdx: -1 };
+
+  const palettes = {
+    basic: ['#000000','#ffffff','#808080','#c0c0c0','#ff0000','#ff8000','#ffff00','#00ff00','#00ffff','#0000ff','#8000ff','#ff00ff','#800000','#008000','#000080','#808000'],
+    pastel: ['#ffb3ba','#ffdfba','#ffffba','#baffc9','#bae1ff','#e0baff','#ffbaf5','#bafff0','#d4baff','#ffd4ba'],
+    neon:   ['#ff0080','#ff8c00','#ffff00','#00ff80','#00ffff','#0080ff','#8000ff','#ff00ff','#ff0055','#00ff00'],
+    metal:  ['#b8b8b8','#d4af37','#c0c0c0','#cd7f32','#a8a8a8','#e5e4e2','#8c7853','#b87333'],
+    earth:  ['#8B4513','#A0522D','#6B8E23','#556B2F','#2E8B57','#4682B4','#D2691E','#BDB76B','#F4A460','#708090']
+  };
+  let activeColor = '#000000';
+  let paintMode = false, bgMode = false, brushMode = false, eraseMode = false;
+  let brushSize = 6;
+  let sceneBg = '#ffffff';
+  let activeMouth = 'smile';
+
+  let bgStrokes = [];
+  let currentStroke = null;
+
+  let mediaRecorder = null, recordedChunks = [], recordedBlob = null, recordedURL = null;
+  const audioEl = new Audio();
+  let isRecording = false, isCleaning = false;
+  let isExporting = false;
+
+  const statusEl = document.getElementById('status');
+  const recBtn = document.getElementById('recBtn');
+  const cleanBtn = document.getElementById('cleanBtn');
+  const playVoiceBtn = document.getElementById('playVoiceBtn');
+  const delVoiceBtn = document.getElementById('delVoiceBtn');
+  const paintBtn = document.getElementById('paintBtn');
+  const brushBtn = document.getElementById('brushBtn');
+  const eraseBtn = document.getElementById('eraseBtn');
+  const bgBtn = document.getElementById('bgBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const playhead = document.getElementById('playhead');
+  const ruler = document.getElementById('ruler');
+  const track = document.getElementById('track');
+  const keyline = document.getElementById('keyline');
+  const durationInput = document.getElementById('durationInput');
+  const ballPanel = document.getElementById('ballPanel');
+  const brushSizeInput = document.getElementById('brushSize');
+  const brushSizeVal = document.getElementById('brushSizeVal');
+
+  const introOverlay = document.getElementById('introOverlay');
+  const introCanvas = document.getElementById('introCanvas');
+  const introSkip = document.getElementById('introSkip');
+
+  const exportProgress = document.getElementById('exportProgress');
+  const exportBarFill = document.getElementById('exportBarFill');
+  const exportPct = document.getElementById('exportPct');
+
+  function makeBall(flag, keyframes, x, y, mouth) {
+    const kfs = keyframes && keyframes.length
+      ? keyframes
+      : [{ t: 0, x: x != null ? x : W/2, y: y != null ? y : H/2 }];
+    return { flag: flag || 'eyes', keyframes: kfs, fillColor: null, strokes: [], mouth: mouth || 'smile' };
+  }
+
+  function ease(t) { return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2; }
+  function getBallPos(ball, t) {
+    const kfs = ball.keyframes;
+    if (!kfs || kfs.length === 0) return { x: W/2, y: H/2 };
+    if (kfs.length === 1) return { x: kfs[0].x, y: kfs[0].y };
+    if (t <= kfs[0].t) return { x: kfs[0].x, y: kfs[0].y };
+    if (t >= kfs[kfs.length-1].t) { const l = kfs[kfs.length-1]; return { x: l.x, y: l.y }; }
+    for (let i = 0; i < kfs.length - 1; i++) {
+      const a = kfs[i], b = kfs[i+1];
+      if (t >= a.t && t <= b.t) {
+        const span = b.t - a.t;
+        const local = span === 0 ? 0 : (t - a.t) / span;
+        const e = ease(local);
+        return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+      }
+    }
+    return { x: kfs[0].x, y: kfs[0].y };
+  }
+
+  function drawEyes(cx, cy, r, big) {
+    const scale = big ? 1.6 : 1.0;
+    const eyeY = cy - r*0.12;
+    const eyeDX = r*0.36;
+    const eyeR = r*0.20 * scale;
+    const pupilR = eyeR * 0.55;
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx-eyeDX, eyeY, eyeR, eyeR*1.15, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx+eyeDX, eyeY, eyeR, eyeR*1.15, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#000000';
+    ctx.beginPath(); ctx.ellipse(cx-eyeDX + 2, eyeY + 2, pupilR, pupilR*1.1, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx+eyeDX + 2, eyeY + 2, pupilR, pupilR*1.1, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(cx-eyeDX + 4, eyeY - 2, pupilR*0.4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx+eyeDX + 4, eyeY - 2, pupilR*0.4, 0, Math.PI*2); ctx.fill();
+  }
+
+  function drawMouth(cx, cy, r, type) {
+    const mouthY = cy + r*0.32, mouthW = r*0.45, mouthH = r*0.22;
+    ctx.strokeStyle = '#1a1a1a'; ctx.fillStyle = '#1a1a1a';
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (type === 'smile') { ctx.beginPath(); ctx.arc(cx, mouthY - mouthH*0.5, mouthW*0.9, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke(); }
+    else if (type === 'sad') { ctx.beginPath(); ctx.arc(cx, mouthY + mouthH*1.1, mouthW*0.9, 1.15*Math.PI, 1.85*Math.PI); ctx.stroke(); }
+    else if (type === 'open') { ctx.beginPath(); ctx.ellipse(cx, mouthY, mouthW*0.5, mouthH*0.8, 0, 0, Math.PI*2); ctx.fill(); }
+    else if (type === 'open-smile') { ctx.beginPath(); ctx.arc(cx, mouthY - mouthH*0.3, mouthW*0.75, 0.1*Math.PI, 0.9*Math.PI); ctx.closePath(); ctx.fill(); }
+    else { ctx.beginPath(); ctx.moveTo(cx - mouthW*0.5, mouthY); ctx.lineTo(cx + mouthW*0.5, mouthY); ctx.stroke(); }
+  }
+
+  function renderStroke(stroke, offsetX, offsetY, clipCircle) {
+    if (!stroke.points || stroke.points.length === 0) return;
+    const pts = stroke.points;
+    if (stroke.erase) {
+      ctx.save();
+      if (clipCircle) {
+        ctx.beginPath(); ctx.arc(clipCircle.cx, clipCircle.cy, clipCircle.r, 0, Math.PI*2); ctx.clip();
+      }
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineWidth = stroke.width * 1.6;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      if (pts.length === 1) {
+        ctx.arc(offsetX + pts[0].x, offsetY + pts[0].y, stroke.width * 0.8, 0, Math.PI*2);
+        ctx.fillStyle = '#000'; ctx.fill();
+      } else {
+        ctx.moveTo(offsetX + pts[0].x, offsetY + pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(offsetX + pts[i].x, offsetY + pts[i].y);
+        ctx.strokeStyle = '#000'; ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      if (pts.length === 1) {
+        ctx.fillStyle = stroke.color;
+        ctx.arc(offsetX + pts[0].x, offsetY + pts[0].y, stroke.width/2, 0, Math.PI*2);
+        ctx.fill();
+      } else {
+        ctx.moveTo(offsetX + pts[0].x, offsetY + pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(offsetX + pts[i].x, offsetY + pts[i].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawBallStrokes(ball, cx, cy) {
+    if (!ball.strokes || !ball.strokes.length) return;
+    for (const s of ball.strokes) renderStroke(s, cx, cy, { cx, cy, r: RADIUS });
+  }
+
+  function drawBgStrokes() {
+    if (!bgStrokes.length) return;
+    for (const s of bgStrokes) renderStroke(s, 0, 0, null);
+  }
+
+  function drawBall(ball, pos) {
+    const st = styles[ball.flag] || styles.eyes;
+    const { x, y } = pos, r = RADIUS;
+
+    const heightRatio = Math.max(0, Math.min(1, (FLOOR_Y - y) / (FLOOR_Y - 6)));
+    const shadowScale = 1 - heightRatio * 0.5;
+    const shadowAlpha = 0.20 - heightRatio * 0.12;
+    ctx.beginPath();
+    ctx.ellipse(x, FLOOR_Y + 10, r*0.9*shadowScale, r*0.32*shadowScale, 0, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(0,0,0,${shadowAlpha})`;
+    ctx.filter = 'blur(6px)'; ctx.fill(); ctx.filter = 'none';
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.clip();
+
+    if (ball.fillColor) {
+      ctx.fillStyle = ball.fillColor; ctx.fillRect(x-r, y-r, r*2, r*2);
+    } else if (st.type === 'vertical') {
+      const sw = (r*2)/3;
+      for (let i=0;i<3;i++){ ctx.fillStyle = st.colors[i]; ctx.fillRect(x-r + i*sw, y-r, sw, r*2); }
+    } else if (st.type === 'horizontal') {
+      const sh = (r*2)/st.colors.length;
+      for (let i=0;i<st.colors.length;i++){ ctx.fillStyle = st.colors[i]; ctx.fillRect(x-r, y-r + i*sh, r*2, sh); }
+    } else {
+      const g = ctx.createRadialGradient(x-r*0.3, y-r*0.3, r*0.1, x, y, r*1.1);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#f0f0f0'); g.addColorStop(1, '#c8c8c8');
+      ctx.fillStyle = g; ctx.fillRect(x-r, y-r, r*2, r*2);
+    }
+
+    drawBallStrokes(ball, x, y);
+
+    if (st.type !== 'eyes') {
+      ctx.beginPath(); ctx.arc(x - r*0.3, y - r*0.3, r*0.55, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fill();
+    }
+    ctx.restore();
+
+    drawEyes(x, y, r, st.type === 'eyes');
+    drawMouth(x, y, r, ball.mouth || 'smile');
+
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2);
+    ctx.strokeStyle = '#111111'; ctx.lineWidth = 3; ctx.stroke();
+
+    if (balls[selectedBallIdx] === ball) {
+      ctx.beginPath(); ctx.arc(x, y, r + 5, 0, Math.PI*2);
+      ctx.strokeStyle = '#ff9900'; ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  function drawScene() {
+    ctx.fillStyle = sceneBg;
+    ctx.fillRect(0, 0, W, H);
+    drawBgStrokes();
+    ctx.beginPath(); ctx.moveTo(0, FLOOR_Y + 1); ctx.lineTo(W, FLOOR_Y + 1);
+    ctx.strokeStyle = '#dddddd'; ctx.lineWidth = 1.5; ctx.stroke();
+    for (const b of balls) {
+      const pos = getBallPos(b, currentTime);
+      drawBall(b, pos);
+    }
+  }
+
+  function animate(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (isPlaying && !dragged && !isExporting) {
+      currentTime += dt;
+      if (currentTime >= DURATION) { currentTime = DURATION; isPlaying = false; updateTransportUI(); }
+      updateTimeUI();
+    }
+    drawScene();
+    requestAnimationFrame(animate);
+  }
+
+  function updateTimeUI() {
+    timeDisplay.textContent = currentTime.toFixed(2) + ' / ' + DURATION.toFixed(2);
+    const pct = DURATION > 0 ? (currentTime / DURATION) * 100 : 0;
+    playhead.style.left = pct + '%';
+  }
+  function updateTransportUI() {
+    document.getElementById('playBtn').textContent = isPlaying ? '⏸' : '▶';
+  }
+
+  function renderBallPanel() {
+    ballPanel.innerHTML = '';
+    balls.forEach((b, i) => {
+      const chip = document.createElement('div');
+      chip.className = 'ball-chip';
+      if (i === selectedBallIdx) chip.classList.add('selected');
+      const st = styles[b.flag] || styles.eyes;
+      if (b.fillColor) chip.style.background = b.fillColor;
+      else if (st.type === 'vertical') chip.style.background = `linear-gradient(90deg, ${st.colors[0]} 0% 33%, ${st.colors[1]} 33% 66%, ${st.colors[2]} 66% 100%)`;
+      else if (st.type === 'horizontal') {
+        const n = st.colors.length;
+        const stops = st.colors.map((c, k) => `${c} ${(k/n)*100}% ${((k+1)/n)*100}%`).join(', ');
+        chip.style.background = `linear-gradient(0deg, ${stops})`;
+      } else chip.style.background = 'radial-gradient(circle at 50% 45%, #ffffff 0%, #e0e0e0 100%)';
+      const eyes = document.createElement('div');
+      eyes.className = 'chip-eyes'; eyes.innerHTML = '<span></span><span></span>';
+      chip.appendChild(eyes);
+      const num = document.createElement('div');
+      num.style.position='absolute'; num.style.bottom='0px'; num.style.right='2px';
+      num.style.fontSize='7px'; num.style.color='#fff'; num.style.textShadow='0 1px 2px #000';
+      num.textContent = i + 1; chip.appendChild(num);
+      chip.addEventListener('click', () => {
+        selectedBallIdx = i; selectedKey = { ballIdx: -1, keyIdx: -1 };
+        renderBallPanel(); renderKeys(); drawScene();
+      });
+      ballPanel.appendChild(chip);
+    });
+    const addChip = document.createElement('div');
+    addChip.className = 'ball-chip add-chip'; addChip.textContent = '＋'; addChip.title = 'Добавить шар';
+    addChip.addEventListener('click', addBall); ballPanel.appendChild(addChip);
+    if (selectedBallIdx >= 0 && balls.length > 1) {
+      const delChip = document.createElement('div');
+      delChip.className = 'ball-chip del-chip'; delChip.textContent = '✖'; delChip.title = 'Удалить';
+      delChip.addEventListener('click', () => {
+        balls.splice(selectedBallIdx, 1);
+        if (selectedBallIdx >= balls.length) selectedBallIdx = balls.length - 1;
+        selectedKey = { ballIdx: -1, keyIdx: -1 };
+        renderBallPanel(); renderKeys(); drawScene();
+      });
+      ballPanel.appendChild(delChip);
+    }
+  }
+
+  function addBall() {
+    const x = WALL_L + RADIUS + Math.random() * (WALL_R - WALL_L - 2*RADIUS);
+    const y = 80 + Math.random() * (FLOOR_Y - 120);
+    balls.push(makeBall('eyes', [{ t: 0, x, y }], x, y, activeMouth));
+    selectedBallIdx = balls.length - 1;
+    renderBallPanel(); renderKeys(); drawScene();
+  }
+
+  function renderRuler() {
+    ruler.innerHTML = '';
+    const steps = Math.max(5, Math.floor(DURATION));
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * DURATION;
+      const pct = (i / steps) * 100;
+      const tick = document.createElement('div'); tick.className = 'tick'; tick.style.left = pct + '%';
+      ruler.appendChild(tick);
+      const lbl = document.createElement('div'); lbl.className = 'tick-label'; lbl.style.left = pct + '%';
+      lbl.textContent = t.toFixed(0) + 'с'; ruler.appendChild(lbl);
+    }
+  }
+
+  function renderKeys() {
+    track.querySelectorAll('.key-dot').forEach(d => d.remove());
+    if (selectedBallIdx < 0 || !balls[selectedBallIdx]) return;
+    const ball = balls[selectedBallIdx];
+    ball.keyframes.forEach((kf, ki) => {
+      const dot = document.createElement('div');
+      dot.className = 'key-dot';
+      if (selectedKey.ballIdx === selectedBallIdx && selectedKey.keyIdx === ki) dot.classList.add('selected');
+      const pct = DURATION > 0 ? (kf.t / DURATION) * 100 : 0;
+      dot.style.left = pct + '%';
+      dot.title = `t=${kf.t.toFixed(2)}с`;
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedKey = { ballIdx: selectedBallIdx, keyIdx: ki };
+        currentTime = kf.t; isPlaying = false;
+        updateTimeUI(); updateTransportUI(); renderKeys(); drawScene();
+      });
+      dot.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        if (ball.keyframes.length > 1) {
+          ball.keyframes.splice(ki, 1);
+          if (selectedKey.keyIdx === ki) selectedKey = { ballIdx: -1, keyIdx: -1 };
+          renderKeys(); drawScene();
+        }
+      });
+      track.appendChild(dot);
+    });
+  }
+
+  keyline.addEventListener('click', (e) => {
+    if (e.target.classList.contains('key-dot')) return;
+    const rect = keyline.getBoundingClientRect();
+    const pct = (e.clientX - rect.left) / rect.width;
+    currentTime = Math.max(0, Math.min(DURATION, pct * DURATION));
+    isPlaying = false;
+    updateTimeUI(); updateTransportUI(); drawScene();
+  });
+
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top)  * (canvas.height / rect.height)
+    };
+  }
+
+  function ballAt(p) {
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      const pos = getBallPos(b, currentTime);
+      const dx = p.x - pos.x, dy = p.y - pos.y;
+      if (dx*dx + dy*dy <= RADIUS*RADIUS) return { ball: b, pos, idx: i };
+    }
+    return null;
+  }
+
+  function onDown(e) {
+    e.preventDefault();
+    if (isExporting) return;
+    const p = getPos(e);
+
+    if (bgMode) {
+      sceneBg = activeColor; bgMode = false; bgBtn.classList.remove('on'); drawScene(); return;
+    }
+
+    if (brushMode || eraseMode) {
+      const hit = ballAt(p);
+      if (hit) {
+        selectedBallIdx = hit.idx;
+        const lx = p.x - hit.pos.x, ly = p.y - hit.pos.y;
+        currentStroke = {
+          target: 'ball', ball: hit.ball, color: activeColor,
+          width: brushSize, erase: eraseMode,
+          points: [{ x: lx, y: ly }]
+        };
+        hit.ball.strokes.push(currentStroke);
+        isPlaying = false;
+        renderBallPanel(); drawScene();
+      } else {
+        currentStroke = {
+          target: 'bg', color: activeColor, width: brushSize,
+          erase: eraseMode, points: [{ x: p.x, y: p.y }]
+        };
+        bgStrokes.push(currentStroke);
+        isPlaying = false;
+        drawScene();
+      }
+      return;
+    }
+
+    if (paintMode) {
+      const hit = ballAt(p);
+      if (hit) {
+        hit.ball.fillColor = activeColor;
+        hit.ball.strokes = [];
+        renderBallPanel(); drawScene();
+      }
+      return;
+    }
+
+    const hit = ballAt(p);
+    if (hit) {
+      selectedBallIdx = hit.idx;
+      selectedKey = { ballIdx: -1, keyIdx: -1 };
+      dragged = hit.ball;
+      dragOX = hit.pos.x - p.x; dragOY = hit.pos.y - p.y;
+      isPlaying = false;
+      renderBallPanel(); renderKeys(); updateTransportUI();
+    }
+  }
+
+  function onMove(e) {
+    if (currentStroke) {
+      e.preventDefault();
+      const p = getPos(e);
+      if (currentStroke.target === 'ball') {
+        const owner = currentStroke.ball;
+        const pos = getBallPos(owner, currentTime);
+        const dx = p.x - pos.x, dy = p.y - pos.y;
+        if (dx*dx + dy*dy <= RADIUS*RADIUS) {
+          currentStroke.points.push({ x: dx, y: dy });
+          drawScene();
+        }
+      } else {
+        currentStroke.points.push({ x: p.x, y: p.y });
+        drawScene();
+      }
+      return;
+    }
+    if (!dragged) return;
+    e.preventDefault();
+    const p = getPos(e);
+    let nx = p.x + dragOX, ny = p.y + dragOY;
+    nx = Math.min(Math.max(nx, WALL_L + RADIUS), WALL_R - RADIUS);
+    ny = Math.min(Math.max(ny, RADIUS + 6), FLOOR_Y - RADIUS);
+    upsertKeyframe(dragged, currentTime, nx, ny);
+    drawScene();
+  }
+
+  function onUp() {
+    if (currentStroke) currentStroke = null;
+    if (dragged) { dragged = null; renderKeys(); }
+  }
+
+  function upsertKeyframe(ball, t, x, y) {
+    const kfs = ball.keyframes;
+    const EPS = 0.05;
+    for (let i = 0; i < kfs.length; i++) {
+      if (Math.abs(kfs[i].t - t) < EPS) { kfs[i].x = x; kfs[i].y = y; return; }
+    }
+    kfs.push({ t, x, y });
+    kfs.sort((a,b) => a.t - b.t);
+  }
+
+  function renderPalette(name) {
+    const palette = document.getElementById('palette');
+    palette.innerHTML = '';
+    const colors = palettes[name] || palettes.basic;
+    colors.forEach(c => {
+      const sw = document.createElement('div');
+      sw.className = 'swatch'; sw.style.background = c;
+      if (c === activeColor) sw.classList.add('active');
+      sw.addEventListener('click', () => {
+        activeColor = c;
+        document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+        sw.classList.add('active');
+      });
+      palette.appendChild(sw);
+    });
+    const custom = document.createElement('div');
+    custom.className = 'swatch custom'; custom.textContent = '＋';
+    const inp = document.createElement('input'); inp.type = 'color'; inp.value = activeColor;
+    inp.addEventListener('input', (e) => {
+      activeColor = e.target.value;
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      custom.classList.add('active');
+    });
+    custom.appendChild(inp); palette.appendChild(custom);
+  }
+
+  // ============ ЗАСТАВКА A / M ============
+  let introRaf = null;
+  let introStartTs = 0;
+  let introRunning = false;
+
+  function playIntro() {
+    introOverlay.classList.remove('hidden');
+    introCanvas.width = window.innerWidth * (window.devicePixelRatio || 1);
+    introCanvas.height = window.innerHeight * (window.devicePixelRatio || 1);
+    const ictx = introCanvas.getContext('2d');
+    const iw = introCanvas.width, ih = introCanvas.height;
+    const cx = iw / 2, cy = ih / 2;
+    const scale = Math.min(iw, ih) / 600;
+
+    const particles = [];
+    for (let li = 0; li < 2; li++) {
+      const baseX = (li === 0 ? -1 : 1) * 90 * scale;
+      for (let p = 0; p < 70; p++) {
+        particles.push({
+          lx: baseX, ly: 0,
+          angle: Math.random() * Math.PI * 2,
+          size: (Math.random() * 5 + 2) * scale,
+          letter: li,
+          delay: li * 0.15 + Math.random() * 0.25,
+          hue: li === 0 ? 200 : 320
+        });
+      }
+    }
+
+    introStartTs = performance.now();
+    introRunning = true;
+
+    function introFrame(ts) {
+      if (!introRunning) return;
+      const t = (ts - introStartTs) / 1000;
+
+      const bg = ictx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(iw, ih));
+      bg.addColorStop(0, '#1e2a3a');
+      bg.addColorStop(1, '#0a1018');
+      ictx.fillStyle = bg;
+      ictx.fillRect(0, 0, iw, ih);
+
+      for (const p of particles) {
+        const local = Math.max(0, Math.min(1, (t - p.delay) / 1.0));
+        if (local <= 0) continue;
+        const e = ease(local);
+        const tx = cx + p.lx;
+        const ty = cy;
+        const sx = cx + Math.cos(p.angle) * (ih * 0.8);
+        const sy = cy + Math.sin(p.angle) * (ih * 0.8);
+        const midX = (sx + tx) / 2 + Math.sin(t * 3 + p.angle) * 30 * scale;
+        const midY = (sy + ty) / 2 + Math.cos(t * 3 + p.angle) * 30 * scale;
+        let x, y;
+        if (e < 0.5) {
+          const k = e * 2;
+          x = sx + (midX - sx) * k;
+          y = sy + (midY - sy) * k;
+        } else {
+          const k = (e - 0.5) * 2;
+          x = midX + (tx - midX) * k;
+          y = midY + (ty - midY) * k;
+        }
+        const hue = p.hue + t * 40;
+        ictx.fillStyle = `hsl(${hue}, 80%, ${60 + Math.sin(t*5 + p.angle)*10}%)`;
+        ictx.shadowColor = `hsl(${hue}, 90%, 60%)`;
+        ictx.shadowBlur = 12 * scale;
+        ictx.beginPath();
+        ictx.arc(x, y, p.size * (0.6 + Math.sin(t*4 + p.angle)*0.2), 0, Math.PI*2);
+        ictx.fill();
+      }
+      ictx.shadowBlur = 0;
+
+      const letterT = Math.max(0, Math.min(1, (t - 0.6) / 0.8));
+      if (letterT > 0) {
+        const scl = ease(letterT);
+        const pulse = 1 + Math.sin(t * 4) * 0.03;
+        ictx.save();
+        ictx.translate(cx, cy);
+        ictx.scale(scl * pulse, scl * pulse);
+        ictx.font = `900 ${180 * scale}px "Segoe UI", Roboto, sans-serif`;
+        ictx.textAlign = 'center';
+        ictx.textBaseline = 'middle';
+
+        const gradA = ictx.createLinearGradient(-200*scale, -100*scale, -50*scale, 100*scale);
+        gradA.addColorStop(0, '#6eb5d0');
+        gradA.addColorStop(1, '#2bd97a');
+        ictx.fillStyle = gradA;
+        ictx.shadowColor = '#6eb5d0';
+        ictx.shadowBlur = 30 * scale;
+        ictx.fillText('A', -90 * scale, 0);
+
+        const gradM = ictx.createLinearGradient(50*scale, -100*scale, 200*scale, 100*scale);
+        gradM.addColorStop(0, '#d93aa9');
+        gradM.addColorStop(1, '#ffd966');
+        ictx.fillStyle = gradM;
+        ictx.shadowColor = '#d93aa9';
+        ictx.shadowBlur = 30 * scale;
+        ictx.fillText('M', 90 * scale, 0);
+        ictx.restore();
+      }
+
+      if (t > 2.0 && t < 2.6) {
+        const flash = Math.max(0, 1 - Math.abs(t - 2.3) / 0.3);
+        ictx.fillStyle = `rgba(255,255,255,${flash * 0.9})`;
+        ictx.fillRect(0, 0, iw, ih);
+      }
+
+      if (t > 2.6) { stopIntro(); return; }
+      introRaf = requestAnimationFrame(introFrame);
+    }
+    introRaf = requestAnimationFrame(introFrame);
+  }
+
+  function stopIntro() {
+    introRunning = false;
+    if (introRaf) cancelAnimationFrame(introRaf);
+    introOverlay.classList.add('hidden');
+  }
+
+  // ============ ЭКСПОРТ ============
+  async function exportVideo() {
+    if (isExporting) return;
+    if (balls.length === 0) { statusEl.textContent = 'Добавь хотя бы один шар'; return; }
+
+    isExporting = true;
+    exportBtn.classList.add('on');
+    exportProgress.classList.add('active');
+    exportBarFill.style.width = '0%';
+    exportPct.textContent = '0%';
+
+    try {
+      const fps = 30;
+      const stream = canvas.captureStream(fps);
+
+      let audioSource = null;
+      try {
+        if (recordedURL) {
+          const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const resp = await fetch(recordedURL);
+          const arrayBuf = await resp.arrayBuffer();
+          const audioBuf = await audioCtx.decodeAudioData(arrayBuf);
+          audioSource = audioCtx.createBufferSource();
+          audioSource.buffer = audioBuf;
+          const dest = audioCtx.createMediaStreamDestination();
+          audioSource.connect(dest);
+          audioSource.start(0);
+          dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+        }
+      } catch (e) { console.warn('Аудио:', e); }
+
+      let mimeType = 'video/webm;codecs=vp9,opus';
+      if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm;codecs=vp8,opus';
+      if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks = [];
+      recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+      const donePromise = new Promise((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+      });
+
+      currentTime = 0;
+      isPlaying = true;
+      updateTransportUI(); updateTimeUI();
+      recorder.start();
+
+      const startTime = performance.now();
+      await new Promise((resolve) => {
+        function tick() {
+          const elapsed = (performance.now() - startTime) / 1000;
+          const pct = Math.min(100, (elapsed / DURATION) * 100);
+          exportBarFill.style.width = pct + '%';
+          exportPct.textContent = Math.round(pct) + '%';
+          if (elapsed >= DURATION) { resolve(); return; }
+          requestAnimationFrame(tick);
+        }
+        tick();
+      });
+
+      isPlaying = false;
+      recorder.stop();
+      if (audioSource) { try { audioSource.stop(); } catch(e){} }
+      stream.getTracks().forEach(t => t.stop());
+
+      const blob = await donePromise;
+      await saveVideo(blob);
+
+      statusEl.textContent = '✅ Видео сохранено!';
+      exportBarFill.style.width = '100%';
+      exportPct.textContent = '100%';
+      setTimeout(() => {
+        exportProgress.classList.remove('active');
+        exportBtn.classList.remove('on');
+        isExporting = false;
+      }, 1200);
+
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = '❌ Ошибка: ' + err.message;
+      exportProgress.classList.remove('active');
+      exportBtn.classList.remove('on');
+      isExporting = false;
+    }
+  }
+
+  async function saveVideo(blob) {
+    const filename = `countryball_${Date.now()}.webm`;
+    if (navigator.canShare && navigator.share) {
+      try {
+        const file = new File([blob], filename, { type: blob.type });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'Countryball' });
+          return;
+        }
+      } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // ============ ИНИЦИАЛИЗАЦИЯ ============
+  function initUI() {
+    document.querySelectorAll('.tab-btn').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active'); renderPalette(tab.dataset.tab);
+      });
+    });
+    renderPalette('basic');
+
+    brushSizeInput.addEventListener('input', (e) => {
+      brushSize = parseInt(e.target.value);
+      brushSizeVal.textContent = brushSize + 'px';
+    });
+
+    document.querySelectorAll('.flag-btn').forEach(btn => {
+      if (!btn.querySelector('.chip-eyes')) {
+        const eyes = document.createElement('div');
+        eyes.className = 'chip-eyes'; eyes.innerHTML = '<span></span><span></span>';
+        btn.appendChild(eyes);
+      }
+      btn.addEventListener('click', (e) => {
+        const flag = e.currentTarget.dataset.flag;
+        if (!flag) return;
+        document.querySelectorAll('.flag-btn').forEach(b => b.classList.remove('active'));
+        e.currentTarget.classList.add('active');
+        const targets = selectedBallIdx >= 0 ? [balls[selectedBallIdx]] : balls;
+        targets.forEach(b => { b.flag = flag; b.fillColor = null; b.strokes = []; });
+        renderBallPanel(); drawScene();
+      });
+    });
+
+    document.querySelectorAll('.mouth-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mouth-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeMouth = btn.dataset.mouth;
+        if (selectedBallIdx >= 0) { balls[selectedBallIdx].mouth = activeMouth; drawScene(); }
+      });
+    });
+
+    document.getElementById('playBtn').addEventListener('click', () => {
+      if (currentTime >= DURATION) currentTime = 0;
+      isPlaying = !isPlaying; updateTransportUI();
+    });
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+      isPlaying = false; updateTransportUI();
+    });
+    document.getElementById('stopBtn').addEventListener('click', () => {
+      isPlaying = false; currentTime = 0;
+      updateTransportUI(); updateTimeUI(); drawScene();
+    });
+    durationInput.addEventListener('change', () => {
+      const v = parseFloat(durationInput.value);
+      if (!isNaN(v) && v >= 1 && v <= 60) {
+        DURATION = v;
+        balls.forEach(b => {
+          b.keyframes = b.keyframes.filter(k => k.t <= DURATION);
+          if (b.keyframes.length === 0) b.keyframes.push({ t: 0, x: W/2, y: H/2 });
+        });
+        currentTime = Math.min(currentTime, DURATION);
+        renderRuler(); renderKeys(); updateTimeUI();
+      }
+    });
+
+    document.getElementById('keyBtn').addEventListener('click', () => {
+      if (selectedBallIdx < 0) { statusEl.textContent = 'Выбери шар'; return; }
+      const b = balls[selectedBallIdx];
+      const pos = getBallPos(b, currentTime);
+      upsertKeyframe(b, currentTime, pos.x, pos.y);
+      renderKeys(); drawScene();
+    });
+
+    document.getElementById('delKeyBtn').addEventListener('click', () => {
+      if (selectedKey.ballIdx < 0) { statusEl.textContent = 'Выбери ключ'; return; }
+      const ball = balls[selectedKey.ballIdx];
+      if (ball && ball.keyframes.length > 1) {
+        ball.keyframes.splice(selectedKey.keyIdx, 1);
+        selectedKey = { ballIdx: -1, keyIdx: -1 };
+        renderKeys(); drawScene();
+      }
+    });
+
+    brushBtn.addEventListener('click', () => {
+      brushMode = !brushMode; eraseMode = false; paintMode = false; bgMode = false;
+      brushBtn.classList.toggle('on', brushMode);
+      eraseBtn.classList.remove('on'); paintBtn.classList.remove('on'); bgBtn.classList.remove('on');
+    });
+    eraseBtn.addEventListener('click', () => {
+      eraseMode = !eraseMode; brushMode = false; paintMode = false; bgMode = false;
+      eraseBtn.classList.toggle('on', eraseMode);
+      brushBtn.classList.remove('on'); paintBtn.classList.remove('on'); bgBtn.classList.remove('on');
+    });
+    paintBtn.addEventListener('click', () => {
+      paintMode = !paintMode; brushMode = false; eraseMode = false; bgMode = false;
+      paintBtn.classList.toggle('on', paintMode);
+      brushBtn.classList.remove('on'); eraseBtn.classList.remove('on'); bgBtn.classList.remove('on');
+    });
+    bgBtn.addEventListener('click', () => {
+      bgMode = !bgMode; brushMode = false; eraseMode = false; paintMode = false;
+      bgBtn.classList.toggle('on', bgMode);
+      brushBtn.classList.remove('on'); eraseBtn.classList.remove('on'); paintBtn.classList.remove('on');
+    });
+
+    document.getElementById('clearStrokesBtn').addEventListener('click', () => {
+      if (selectedBallIdx >= 0) balls[selectedBallIdx].strokes = [];
+      else bgStrokes = [];
+      drawScene();
+    });
+
+    recBtn.addEventListener('click', toggleRecording);
+    cleanBtn.addEventListener('click', cleanVoice);
+    playVoiceBtn.addEventListener('click', playVoice);
+    delVoiceBtn.addEventListener('click', deleteVoice);
+
+    introSkip.addEventListener('click', stopIntro);
+    introOverlay.addEventListener('click', (e) => {
+      if (e.target === introOverlay) stopIntro();
+    });
+
+    exportBtn.addEventListener('click', exportVideo);
+
+    canvas.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    canvas.addEventListener('touchstart', onDown, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+    window.addEventListener('touchcancel', onUp);
+  }
+
+  async function toggleRecording() {
+    if (isRecording) {
+      mediaRecorder.stop(); isRecording = false;
+      recBtn.classList.remove('on');
+      recBtn.innerHTML = '<span class="ico">🎙️</span>Запись';
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) recordedChunks.push(ev.data); };
+      mediaRecorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        recordedBlob = new Blob(recordedChunks, { type: 'audio/webm' });
+        if (recordedURL) URL.revokeObjectURL(recordedURL);
+        recordedURL = URL.createObjectURL(recordedBlob);
+        playVoiceBtn.disabled = false; cleanBtn.disabled = false; delVoiceBtn.disabled = false;
+        statusEl.textContent = '✅ Записано';
+      };
+      mediaRecorder.start(); isRecording = true;
+      recBtn.classList.add('on');
+      recBtn.innerHTML = '<span class="ico">⏹</span>Стоп';
+      statusEl.textContent = '🔴 Запись...';
+    } catch (err) {
+      statusEl.textContent = '❌ Микрофон: ' + err.message;
+    }
+  }
+
+  async function cleanVoice() {
+    if (!recordedBlob || isCleaning) return;
+    isCleaning = true; cleanBtn.textContent = '⏳';
+    try {
+      const arrayBuffer = await recordedBlob.arrayBuffer();
+      const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioBuffer = await tmpCtx.decodeAudioData(arrayBuffer.slice(0));
+      await tmpCtx.close();
+      const offline = new OfflineAudioContext(1, audioBuffer.length, audioBuffer.sampleRate);
+      const src = offline.createBufferSource(); src.buffer = audioBuffer;
+      const hp = offline.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=80;
+      const lp = offline.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=8000;
+      const eq1 = offline.createBiquadFilter(); eq1.type='peaking'; eq1.frequency.value=2500; eq1.Q.value=1; eq1.gain.value=4;
+      const eq2 = offline.createBiquadFilter(); eq2.type='peaking'; eq2.frequency.value=200; eq2.Q.value=1; eq2.gain.value=-3;
+      const comp = offline.createDynamicsCompressor();
+      comp.threshold.value=-24; comp.knee.value=12; comp.ratio.value=4;
+      comp.attack.value=0.005; comp.release.value=0.15;
+      const outGain = offline.createGain(); outGain.gain.value=1.4;
+      src.connect(hp); hp.connect(lp); lp.connect(eq2); eq2.connect(eq1);
+      eq1.connect(comp); comp.connect(outGain); outGain.connect(offline.destination);
+      src.start(0);
+      const rendered = await offline.startRendering();
+      const data = rendered.getChannelData(0);
+      let peak = 0; for (let i=0;i<data.length;i++){ const v=Math.abs(data[i]); if(v>peak)peak=v; }
+      if (peak > 0.001) { const g = 0.891/peak; for (let i=0;i<data.length;i++) data[i]*=g; }
+      const wavBlob = encodeWav(rendered);
+      if (recordedURL) URL.revokeObjectURL(recordedURL);
+      recordedBlob = wavBlob; recordedURL = URL.createObjectURL(wavBlob);
+      statusEl.textContent = '✅ Голос очищен';
+    } catch (err) {
+      statusEl.textContent = '❌ ' + err.message;
+    } finally {
+      isCleaning = false;
+      cleanBtn.innerHTML = '<span class="ico">✨</span>Чистка';
+    }
+  }
+
+  function encodeWav(audioBuffer) {
+    const nCh=1, sr=audioBuffer.sampleRate, s=audioBuffer.getChannelData(0), len=s.length;
+    const ba=nCh*2, br=sr*ba, ds=len*ba;
+    const buf=new ArrayBuffer(44+ds), v=new DataView(buf);
+    function ws(o,str){for(let i=0;i<str.length;i++)v.setUint8(o+i,str.charCodeAt(i));}
+    ws(0,'RIFF'); v.setUint32(4,36+ds,true); ws(8,'WAVE'); ws(12,'fmt ');
+    v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,nCh,true);
+    v.setUint32(24,sr,true); v.setUint32(28,br,true); v.setUint16(32,ba,true); v.setUint16(34,16,true);
+    ws(36,'data'); v.setUint32(40,ds,true);
+    let off=44;
+    for (let i=0;i<len;i++){ let x=Math.max(-1,Math.min(1,s[i])); x = x<0?x*0x8000:x*0x7FFF; v.setInt16(off,x,true); off+=2; }
+    return new Blob([v],{type:'audio/wav'});
+  }
+
+  function playVoice() {
+    if (!recordedURL) return;
+    audioEl.src = recordedURL; audioEl.currentTime = 0;
+    currentTime = 0; isPlaying = true; updateTransportUI();
+    audioEl.play().catch(err => { statusEl.textContent = '❌ ' + err.message; });
+  }
+  function deleteVoice() {
+    if (recordedURL) URL.revokeObjectURL(recordedURL);
+    recordedURL = null; recordedBlob = null;
+    playVoiceBtn.disabled = true; delVoiceBtn.disabled = true; cleanBtn.disabled = true;
+  }
+
+  function init() {
+    balls = [];
+    selectedBallIdx = -1;
+    currentTime = 0;
+    isPlaying = false;
+    sceneBg = '#ffffff';
+    bgStrokes = [];
+    renderRuler(); initUI(); renderBallPanel(); renderKeys();
+    updateTimeUI(); updateTransportUI(); drawScene();
+    requestAnimationFrame((ts) => { lastTs = ts; animate(ts); });
+    setTimeout(() => playIntro(), 100);
+  }
+  window.addEventListener('load', init);
+})();
+</script>
+</body>
+</html>
